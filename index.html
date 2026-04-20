@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>言情小说搜索</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <style>
+        [v-cloak] { display: none; }
+        .fade-enter-active, .fade-leave-active { transition: opacity 0.3s; }
+        .fade-enter-from, .fade-leave-to { opacity: 0; }
+        .card-hover:hover { transform: translateY(-4px); box-shadow: 0 12px 24px rgba(0,0,0,0.15); }
+        .loading-spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #ec4899;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-pink-50 to-purple-100 min-h-screen">
+    <div id="app" v-cloak>
+        <!-- 顶部导航 -->
+        <nav class="bg-white shadow-lg sticky top-0 z-50">
+            <div class="max-w-7xl mx-auto px-4 py-4">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center space-x-3">
+                        <i class="fa fa-book text-pink-500 text-2xl"></i>
+                        <h1 class="text-2xl font-bold bg-gradient-to-r from-pink-500 to-purple-600 bg-clip-text text-transparent">
+                            言情小说搜索
+                        </h1>
+                    </div>
+                    <div class="flex items-center space-x-4">
+                        <button @click="showPopular" class="text-pink-600 hover:text-pink-800 font-medium">
+                            <i class="fa fa-fire mr-1"></i>热门推荐
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </nav>
+
+        <!-- 主要内容区域 -->
+        <main class="max-w-7xl mx-auto px-4 py-8">
+            <!-- 搜索区域 -->
+            <div class="bg-white rounded-2xl shadow-xl p-6 mb-8">
+                <div class="grid md:grid-cols-2 gap-6">
+                    <!-- 搜索表单 -->
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">
+                            <i class="fa fa-search mr-1"></i>搜索关键词
+                        </label>
+                        <input
+                            v-model="searchQuery"
+                            @keyup.enter="handleSearch"
+                            type="text"
+                            placeholder="输入书名、作者或情节关键词..."
+                            class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-pink-500 focus:border-transparent"
+                        >
+
+                        <div class="mt-4 grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">搜索类型</label>
+                                <select v-model="searchType" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+                                    <option value="keyword">关键词</option>
+                                    <option value="author">作者</option>
+                                    <option value="plot">情节</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">数据来源</label>
+                                <div class="grid grid-cols-2 gap-2 pt-2">
+                                    <label class="flex items-center">
+                                        <input type="checkbox" v-model="platforms.weibo" class="mr-2">
+                                        <span>微博</span>
+                                    </label>
+                                    <label class="flex items-center">
+                                        <input type="checkbox" v-model="platforms.xiaohongshu" class="mr-2">
+                                        <span>小红书</span>
+                                    </label>
+                                    <label class="flex items-center">
+                                        <input type="checkbox" v-model="platforms.douban" class="mr-2">
+                                        <span>豆瓣</span>
+                                    </label>
+                                    <label class="flex items-center">
+                                        <input type="checkbox" v-model="platforms.jinjiang" class="mr-2">
+                                        <span>晋江</span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="mt-4 flex items-center space-x-3">
+                            <button
+                                @click="handleSearch"
+                                :disabled="isSearching || !searchQuery"
+                                class="flex-1 bg-gradient-to-r from-pink-500 to-purple-600 text-white py-3 rounded-lg font-medium hover:from-pink-600 hover:to-purple-700 disabled:opacity-50 disabled:cursor-not-allowed transition"
+                            >
+                                <i class="fa fa-search mr-2"></i>
+                                <span v-if="isSearching">搜索中...</span>
+                                <span v-else>开始搜索</span>
+                            </button>
+                            <button
+                                @click="clearSearch"
+                                class="px-6 py-3 border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+                            >
+                                <i class="fa fa-refresh"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 搜索状态 -->
+                    <div class="bg-gray-50 rounded-lg p-4">
+                        <h3 class="font-medium text-gray-700 mb-3">
+                            <i class="fa fa-info-circle mr-1"></i>搜索状态
+                        </h3>
+                        <div v-if="searchStatus" class="space-y-2">
+                            <div class="flex items-center justify-between">
+                                <span>状态:</span>
+                                <span :class="getStatusClass(searchStatus.status)" class="px-3 py-1 rounded-full text-sm">
+                                    {{ getStatusText(searchStatus.status) }}
+                                </span>
+                            </div>
+                            <div class="flex items-center justify-between">
+                                <span>找到结果:</span>
+                                <span class="font-medium">{{ searchStatus.results_count }} 条</span>
+                            </div>
+                            <div v-if="isSearching" class="mt-3 flex items-center text-pink-600">
+                                <div class="loading-spinner mr-2"></div>
+                                <span>正在搜索中，请稍候...</span>
+                            </div>
+                        </div>
+                        <div v-else class="text-gray-500 text-sm">
+                            输入关键词开始搜索
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 搜索结果 -->
+            <div v-if="searchResults.length > 0">
+                <div class="flex items-center justify-between mb-6">
+                    <h2 class="text-xl font-bold text-gray-800">
+                        <i class="fa fa-list mr-2"></i>搜索结果 ({{ searchResults.length }})
+                    </h2>
+                    <div class="flex items-center space-x-2">
+                        <button
+                            @click="sortResults('score')"
+                            class="px-4 py-2 text-sm bg-white rounded-lg hover:bg-gray-50 transition"
+                        >
+                            <i class="fa fa-sort mr-1"></i>按评分
+                        </button>
+                        <button
+                            @click="sortResults('time')"
+                            class="px-4 py-2 text-sm bg-white rounded-lg hover:bg-gray-50 transition"
+                        >
+                            <i class="fa fa-clock-o mr-1"></i>按时间
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <div
+                        v-for="novel in searchResults"
+                        :key="novel.id"
+                        class="bg-white rounded-xl shadow-md overflow-hidden card-hover transition duration-300"
+                    >
+                        <div v-if="novel.cover_image" class="h-48 overflow-hidden">
+                            <img :src="novel.cover_image" :alt="novel.title" class="w-full h-full object-cover">
+                        </div>
+                        <div v-else class="h-48 bg-gradient-to-br from-pink-100 to-purple-100 flex items-center justify-center">
+                            <i class="fa fa-book text-4xl text-pink-300"></i>
+                        </div>
+
+                        <div class="p-5">
+                            <div class="flex items-start justify-between mb-2">
+                                <h3 class="font-bold text-gray-800 text-lg line-clamp-1">{{ novel.title }}</h3>
+                                <span class="text-xs px-2 py-1 bg-pink-100 text-pink-700 rounded">
+                                    {{ novel.platform }}
+                                </span>
+                            </div>
+
+                            <p class="text-sm text-gray-600 mb-2">
+                                <i class="fa fa-user mr-1"></i>{{ novel.author }}
+                            </p>
+
+                            <p class="text-sm text-gray-700 mb-3 line-clamp-2">
+                                {{ novel.plot_summary }}
+                            </p>
+
+                            <div class="flex items-center justify-between text-xs text-gray-500">
+                                <span>
+                                    <i class="fa fa-heart mr-1"></i>{{ novel.search_count }}
+                                </span>
+                                <span>
+                                    <i class="fa fa-star mr-1"></i>{{ novel.search_score.toFixed(1) }}
+                                </span>
+                            </div>
+
+                            <div class="mt-3 pt-3 border-t">
+                                <p class="text-xs text-gray-600">
+                                    <i class="fa fa-thumbs-up mr-1"></i>{{ novel.recommendation }}
+                                </p>
+                            </div>
+
+                            <div v-if="novel.source_url" class="mt-3">
+                                <a
+                                    :href="novel.source_url"
+                                    target="_blank"
+                                    class="block w-full text-center py-2 bg-gradient-to-r from-pink-500 to-purple-600 text-white rounded-lg text-sm hover:from-pink-600 hover:to-purple-700 transition"
+                                >
+                                    查看详情
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 热门推荐模态框 -->
+            <div v-if="showPopularModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+                <div class="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[80vh] overflow-hidden">
+                    <div class="p-6 border-b flex items-center justify-between">
+                        <h2 class="text-2xl font-bold">
+                            <i class="fa fa-fire text-pink-500 mr-2"></i>热门小说推荐
+                        </h2>
+                        <button @click="showPopularModal = false" class="text-gray-500 hover:text-gray-700">
+                            <i class="fa fa-times text-xl"></i>
+                        </button>
+                    </div>
+                    <div class="p-6 overflow-y-auto max-h-[60vh]">
+                        <div v-if="popularNovels.length > 0" class="grid md:grid-cols-2 gap-4">
+                            <div
+                                v-for="novel in popularNovels"
+                                :key="novel.id"
+                                class="p-4 border rounded-lg hover:shadow-md transition"
+                            >
+                                <h3 class="font-bold mb-2">{{ novel.title }}</h3>
+                                <p class="text-sm text-gray-600 mb-2">{{ novel.author }}</p>
+                                <p class="text-xs text-gray-500">{{ novel.plot_summary }}</p>
+                            </div>
+                        </div>
+                        <div v-else class="text-center text-gray-500">
+                            <i class="fa fa-spinner fa-spin mr-2"></i>加载中...
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 空状态 -->
+            <div v-if="!isSearching && searchResults.length === 0 && searchQuery" class="text-center py-12">
+                <i class="fa fa-search text-6xl text-gray-300 mb-4"></i>
+                <p class="text-gray-500">没有找到相关结果</p>
+                <p class="text-sm text-gray-400 mt-2">试试其他关键词或调整搜索条件</p>
+            </div>
+        </main>
+
+        <!-- 页脚 -->
+        <footer class="bg-white mt-12 py-6">
+            <div class="max-w-7xl mx-auto px-4 text-center text-gray-600">
+                <p>&copy; 2026 言情小说搜索 | 混合爬虫模式</p>
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        const { createApp } = Vue;
+
+        createApp({
+            data() {
+                return {
+                    searchQuery: '',
+                    searchType: 'keyword',
+                    platforms: {
+                        weibo: true,
+                        xiaohongshu: true,
+                        douban: true,
+                        jinjiang: true
+                    },
+                    searchResults: [],
+                    isSearching: false,
+                    searchStatus: null,
+                    searchId: null,
+                    showPopularModal: false,
+                    popularNovels: [],
+                    ws: null
+                };
+            },
+            methods: {
+                async handleSearch() {
+                    if (!this.searchQuery || this.isSearching) return;
+
+                    this.isSearching = true;
+                    this.searchResults = [];
+                    this.searchStatus = null;
+
+                    try {
+                        // 获取选中的平台
+                        const selectedPlatforms = [];
+                        if (this.platforms.weibo) selectedPlatforms.push('weibo');
+                        if (this.platforms.xiaohongshu) selectedPlatforms.push('xiaohongshu');
+                        if (this.platforms.douban) selectedPlatforms.push('douban');
+                        if (this.platforms.jinjiang) selectedPlatforms.push('jinjiang');
+
+                        const response = await axios.post('http://localhost:8000/api/search', {
+                            query: this.searchQuery,
+                            query_type: this.searchType,
+                            platforms: selectedPlatforms,
+                            use_cache: true
+                        });
+
+                        this.searchId = response.data.search_id;
+                        this.searchStatus = {
+                            status: response.data.status,
+                            results_count: response.data.count
+                        };
+
+                        // 如果有缓存结果，直接显示
+                        if (response.data.status === 'completed') {
+                            this.searchResults = response.data.results;
+                            this.isSearching = false;
+                        } else {
+                            // 使用 WebSocket 监听实时结果
+                            this.connectWebSocket();
+                        }
+
+                    } catch (error) {
+                        console.error('搜索失败:', error);
+                        alert('搜索失败，请稍后重试');
+                        this.isSearching = false;
+                    }
+                },
+
+                connectWebSocket() {
+                    const wsUrl = `ws://localhost:8000/ws/${this.searchId}`;
+                    this.ws = new WebSocket(wsUrl);
+
+                    this.ws.onmessage = (event) => {
+                        const data = JSON.parse(event.data);
+                        this.searchStatus = {
+                            status: data.status,
+                            results_count: data.results_count
+                        };
+
+                        if (data.results && data.results.length > 0) {
+                            this.searchResults = data.results;
+                        }
+
+                        if (data.status === 'completed') {
+                            this.isSearching = false;
+                            this.ws.close();
+                        }
+                    };
+
+                    this.ws.onerror = (error) => {
+                        console.error('WebSocket 错误:', error);
+                        this.isSearching = false;
+                    };
+                },
+
+                clearSearch() {
+                    this.searchQuery = '';
+                    this.searchResults = [];
+                    this.searchStatus = null;
+                    this.searchId = null;
+                    if (this.ws) {
+                        this.ws.close();
+                    }
+                },
+
+                async showPopular() {
+                    this.showPopularModal = true;
+                    try {
+                        const response = await axios.get('http://localhost:8000/api/popular?limit=12');
+                        this.popularNovels = response.data.results;
+                    } catch (error) {
+                        console.error('获取热门推荐失败:', error);
+                    }
+                },
+
+                getStatusClass(status) {
+                    const classes = {
+                        'searching': 'bg-yellow-100 text-yellow-800',
+                        'completed': 'bg-green-100 text-green-800',
+                        'failed': 'bg-red-100 text-red-800'
+                    };
+                    return classes[status] || '';
+                },
+
+                getStatusText(status) {
+                    const texts = {
+                        'searching': '搜索中',
+                        'completed': '完成',
+                        'failed': '失败'
+                    };
+                    return texts[status] || status;
+                },
+
+                sortResults(type) {
+                    if (type === 'score') {
+                        this.searchResults.sort((a, b) => b.search_score - a.search_score);
+                    } else if (type === 'time') {
+                        this.searchResults.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+                    }
+                }
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>

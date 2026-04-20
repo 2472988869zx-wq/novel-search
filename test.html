@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>言情小说搜索 - 测试版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <style>
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 5px;
+        }
+        .status-green { background-color: #10b981; }
+        .status-red { background-color: #ef4444; }
+        .status-yellow { background-color: #f59e0b; }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen">
+    <div id="app">
+        <!-- 顶部状态栏 -->
+        <div class="bg-white shadow-md p-4">
+            <div class="max-w-4xl mx-auto flex items-center justify-between">
+                <div class="flex items-center space-x-3">
+                    <i class="fa fa-book text-pink-500 text-2xl"></i>
+                    <h1 class="text-xl font-bold">言情小说搜索 - 测试版</h1>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <div class="flex items-center">
+                        <span class="status-dot" :class="statusClass"></span>
+                        <span class="text-sm">{{ statusText }}</span>
+                    </div>
+                    <button @click="testConnection" class="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600">
+                        <i class="fa fa-plug"></i> 测试连接
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 主要内容 -->
+        <div class="max-w-4xl mx-auto p-6">
+            <!-- API 配置 -->
+            <div class="bg-white rounded-lg shadow-md p-6 mb-6">
+                <h2 class="text-lg font-bold mb-4">API 配置</h2>
+                <div class="flex space-x-4">
+                    <input
+                        v-model="apiUrl"
+                        type="text"
+                        placeholder="API 地址 (例如: http://localhost:8000)"
+                        class="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                    >
+                    <button @click="saveApiUrl" class="px-6 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600">
+                        保存
+                    </button>
+                </div>
+                <div class="mt-2 text-sm text-gray-600">
+                    <i class="fa fa-info-circle"></i> 请确保后端服务已启动
+                </div>
+            </div>
+
+            <!-- 搜索区域 -->
+            <div class="bg-white rounded-lg shadow-md p-6 mb-6">
+                <h2 class="text-lg font-bold mb-4">搜索小说</h2>
+                <div class="flex space-x-4 mb-4">
+                    <input
+                        v-model="searchQuery"
+                        @keyup.enter="handleSearch"
+                        type="text"
+                        placeholder="输入搜索关键词..."
+                        class="flex-1 px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-pink-500"
+                    >
+                    <button
+                        @click="handleSearch"
+                        :disabled="isSearching || !searchQuery"
+                        class="px-8 py-3 bg-pink-500 text-white rounded-lg hover:bg-pink-600 disabled:opacity-50"
+                    >
+                        <i class="fa fa-search" v-if="!isSearching"></i>
+                        <i class="fa fa-spinner fa-spin" v-else></i>
+                        {{ isSearching ? '搜索中...' : '搜索' }}
+                    </button>
+                </div>
+
+                <!-- 搜索结果 -->
+                <div v-if="searchResults.length > 0" class="space-y-4">
+                    <h3 class="font-bold">找到 {{ searchResults.length }} 条结果:</h3>
+                    <div
+                        v-for="result in searchResults"
+                        :key="result.id"
+                        class="border rounded-lg p-4 hover:shadow-md transition"
+                    >
+                        <div class="flex items-start justify-between mb-2">
+                            <h4 class="font-bold text-lg">{{ result.title }}</h4>
+                            <span class="px-3 py-1 bg-pink-100 text-pink-700 rounded-full text-sm">
+                                {{ result.platform }}
+                            </span>
+                        </div>
+                        <p class="text-gray-600 mb-2">
+                            <i class="fa fa-user"></i> {{ result.author }}
+                        </p>
+                        <p class="text-gray-700 mb-3">{{ result.plot_summary }}</p>
+                        <div class="flex items-center justify-between text-sm text-gray-500">
+                            <span>
+                                <i class="fa fa-heart"></i> {{ result.search_count }}
+                            </span>
+                            <span>
+                                <i class="fa fa-star"></i> {{ result.search_score }}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 空状态 -->
+                <div v-if="!isSearching && searchResults.length === 0 && searchQuery" class="text-center py-8 text-gray-500">
+                    <i class="fa fa-search text-4xl mb-4"></i>
+                    <p>没有找到相关结果</p>
+                </div>
+            </div>
+
+            <!-- 测试区域 -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <h2 class="text-lg font-bold mb-4">测试功能</h2>
+                <div class="grid grid-cols-2 gap-4">
+                    <button @click="testHealth" class="px-4 py-3 bg-blue-500 text-white rounded-lg hover:bg-blue-600">
+                        <i class="fa fa-heartbeat"></i> 健康检查
+                    </button>
+                    <button @click="testPopular" class="px-4 py-3 bg-purple-500 text-white rounded-lg hover:bg-purple-600">
+                        <i class="fa fa-fire"></i> 热门推荐
+                    </button>
+                    <button @click="testSearch" class="px-4 py-3 bg-green-500 text-white rounded-lg hover:bg-green-600">
+                        <i class="fa fa-search"></i> 测试搜索
+                    </button>
+                    <button @click="clearResults" class="px-4 py-3 bg-gray-500 text-white rounded-lg hover:bg-gray-600">
+                        <i class="fa fa-trash"></i> 清除结果
+                    </button>
+                </div>
+
+                <!-- 日志区域 -->
+                <div class="mt-4">
+                    <h3 class="font-bold mb-2">日志:</h3>
+                    <div class="bg-gray-900 text-green-400 p-4 rounded-lg h-64 overflow-y-auto font-mono text-sm">
+                        <div v-for="(log, index) in logs" :key="index">
+                            <span class="text-gray-500">[{{ log.time }}]</span>
+                            <span :class="log.type">{{ log.message }}</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <script>
+        const { createApp } = Vue;
+
+        createApp({
+            data() {
+                return {
+                    apiUrl: localStorage.getItem('apiUrl') || 'http://localhost:8000',
+                    searchQuery: '',
+                    searchResults: [],
+                    isSearching: false,
+                    connectionStatus: 'unknown',
+                    logs: []
+                };
+            },
+            computed: {
+                statusClass() {
+                    const classes = {
+                        'connected': 'status-green',
+                        'disconnected': 'status-red',
+                        'unknown': 'status-yellow'
+                    };
+                    return classes[this.connectionStatus] || 'status-yellow';
+                },
+                statusText() {
+                    const texts = {
+                        'connected': '已连接',
+                        'disconnected': '未连接',
+                        'unknown': '未知'
+                    };
+                    return texts[this.connectionStatus] || '未知';
+                }
+            },
+            methods: {
+                addLog(message, type = 'text-white') {
+                    const time = new Date().toLocaleTimeString();
+                    this.logs.unshift({ time, message, type });
+                    // 限制日志数量
+                    if (this.logs.length > 50) {
+                        this.logs.pop();
+                    }
+                },
+
+                saveApiUrl() {
+                    localStorage.setItem('apiUrl', this.apiUrl);
+                    this.addLog(`API 地址已保存: ${this.apiUrl}`, 'text-green-400');
+                    this.testConnection();
+                },
+
+                async testConnection() {
+                    try {
+                        this.addLog('测试连接...', 'text-yellow-400');
+                        const response = await axios.get(`${this.apiUrl}/health`);
+                        if (response.data.status === 'healthy') {
+                            this.connectionStatus = 'connected';
+                            this.addLog('连接成功！', 'text-green-400');
+                        } else {
+                            throw new Error('服务状态异常');
+                        }
+                    } catch (error) {
+                        this.connectionStatus = 'disconnected';
+                        this.addLog(`连接失败: ${error.message}`, 'text-red-400');
+                    }
+                },
+
+                async handleSearch() {
+                    if (!this.searchQuery || this.isSearching) return;
+
+                    this.isSearching = true;
+                    this.searchResults = [];
+                    this.addLog(`开始搜索: ${this.searchQuery}`, 'text-blue-400');
+
+                    try {
+                        const response = await axios.post(`${this.apiUrl}/api/search`, {
+                            query: this.searchQuery,
+                            query_type: 'keyword',
+                            platforms: ['weibo', 'xiaohongshu'],
+                            use_cache: true
+                        });
+
+                        if (response.data.status === 'completed') {
+                            this.searchResults = response.data.results;
+                            this.addLog(`搜索完成，找到 ${response.data.count} 条结果`, 'text-green-400');
+                        } else {
+                            this.addLog('搜索状态: ' + response.data.status, 'text-yellow-400');
+                        }
+
+                    } catch (error) {
+                        this.addLog(`搜索失败: ${error.message}`, 'text-red-400');
+                        if (error.response) {
+                            this.addLog(`错误详情: ${JSON.stringify(error.response.data)}`, 'text-red-400');
+                        }
+                    } finally {
+                        this.isSearching = false;
+                    }
+                },
+
+                async testHealth() {
+                    try {
+                        this.addLog('健康检查...', 'text-blue-400');
+                        const response = await axios.get(`${this.apiUrl}/health`);
+                        this.addLog(`健康检查成功: ${JSON.stringify(response.data)}`, 'text-green-400');
+                    } catch (error) {
+                        this.addLog(`健康检查失败: ${error.message}`, 'text-red-400');
+                    }
+                },
+
+                async testPopular() {
+                    try {
+                        this.addLog('获取热门推荐...', 'text-blue-400');
+                        const response = await axios.get(`${this.apiUrl}/api/popular?limit=5`);
+                        this.searchResults = response.data.results;
+                        this.addLog(`获取到 ${response.data.count} 条热门推荐`, 'text-green-400');
+                    } catch (error) {
+                        this.addLog(`获取热门推荐失败: ${error.message}`, 'text-red-400');
+                    }
+                },
+
+                async testSearch() {
+                    this.searchQuery = '甜宠';
+                    await this.handleSearch();
+                },
+
+                clearResults() {
+                    this.searchResults = [];
+                    this.logs = [];
+                    this.addLog('结果已清除', 'text-gray-400');
+                }
+            },
+            mounted() {
+                this.addLog('页面已加载', 'text-blue-400');
+                this.testConnection();
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
